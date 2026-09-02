@@ -6,6 +6,7 @@
   "license": "GPL-2.0-or-later",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
-    "icons": "node tools/make-icons.js"
+    "icons": "node tools/make-icons.js",
+    "stubs": "node tools/write-qml-stubs.js"
   }
 }

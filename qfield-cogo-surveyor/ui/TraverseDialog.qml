@@ -67,6 +67,8 @@ CogoDialog {
     }
 
     function updateLeg(index, key, value) {
+        if (legs[index] === undefined || legs[index][key] === value)
+            return;
         const list = legs.slice();
         list[index] = Object.assign({}, list[index]);
         list[index][key] = value;
@@ -152,7 +154,7 @@ CogoDialog {
                         model: [qsTr("Azimuth"), qsTr("Bearing"), qsTr("Angle right"), qsTr("Angle left"), qsTr("Deflection")]
                         property var modes: ["azimuth", "bearing", "angleRight", "angleLeft", "deflection"]
                         currentIndex: Math.max(0, modes.indexOf(modelData.mode))
-                        onActivated: index2 => traverseDialog.updateLeg(index, "mode", modes[currentIndex])
+                        onActivated: traverseDialog.updateLeg(index, "mode", modes[currentIndex])
                     }
 
                     TextField {
@@ -163,7 +165,7 @@ CogoDialog {
                         inputMethodHints: Qt.ImhNoPredictiveText
                         selectByMouse: true
                         color: (text === "" || Cogo.parseAngle(text) !== null) ? Theme.mainTextColor : Theme.errorColor
-                        onTextChanged: traverseDialog.updateLeg(index, "angleText", text)
+                        onEditingFinished: traverseDialog.updateLeg(index, "angleText", text)
                     }
                 }
 
@@ -178,7 +180,7 @@ CogoDialog {
                         text: modelData.distance
                         inputMethodHints: Qt.ImhFormattedNumbersOnly
                         selectByMouse: true
-                        onTextChanged: traverseDialog.updateLeg(index, "distance", text)
+                        onEditingFinished: traverseDialog.updateLeg(index, "distance", text)
                     }
 
                     TextField {
@@ -187,7 +189,7 @@ CogoDialog {
                         placeholderText: qsTr("Description")
                         text: modelData.desc
                         selectByMouse: true
-                        onTextChanged: traverseDialog.updateLeg(index, "desc", text)
+                        onEditingFinished: traverseDialog.updateLeg(index, "desc", text)
                     }
                 }
             }

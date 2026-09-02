@@ -69,9 +69,6 @@ Item {
     readonly property bool hasAlignment: alignment !== null && alignment.elements.length > 0
     readonly property bool hasDesign: designMode === "flat" || (designMode === "profile" && profile !== null && profile.pvis.length >= 2)
 
-    signal stateChanged
-    signal alignmentRebuilt
-
     // --- Derived rebuilds --------------------------------------------------
 
     function rebuildAlignment() {
@@ -83,8 +80,6 @@ Item {
             alignment = built.elements.length > 0 ? built : null;
             alignmentWarnings = built.warnings;
         }
-        alignmentRebuilt();
-        stateChanged();
     }
 
     function rebuildProfile() {
@@ -96,7 +91,6 @@ Item {
             profile = built.pvis.length >= 2 ? built : null;
             profileErrors = built.errors;
         }
-        stateChanged();
     }
 
     // Design elevation under a map point, using whichever design is active.
@@ -205,7 +199,6 @@ Item {
         } catch (error) {
             console.warn("COGO Surveyor: could not persist state - " + error);
         }
-        stateChanged();
     }
 
     function restore() {

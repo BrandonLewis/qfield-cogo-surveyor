@@ -391,6 +391,8 @@ CogoDialog {
     }
 
     function updateSection(index, key, value) {
+        if (sections[index] === undefined || sections[index][key] === value)
+            return;
         const list = sections.slice();
         list[index] = Object.assign({}, list[index]);
         list[index][key] = value;
@@ -444,7 +446,7 @@ CogoDialog {
                 placeholderText: qsTr("Station")
                 text: modelData.station
                 selectByMouse: true
-                onTextChanged: cutFillDialog.updateSection(index, "station", text)
+                onEditingFinished: cutFillDialog.updateSection(index, "station", text)
             }
 
             TextField {
@@ -454,7 +456,7 @@ CogoDialog {
                 text: modelData.cutArea
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 selectByMouse: true
-                onTextChanged: cutFillDialog.updateSection(index, "cutArea", text)
+                onEditingFinished: cutFillDialog.updateSection(index, "cutArea", text)
             }
 
             TextField {
@@ -464,7 +466,7 @@ CogoDialog {
                 text: modelData.fillArea
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 selectByMouse: true
-                onTextChanged: cutFillDialog.updateSection(index, "fillArea", text)
+                onEditingFinished: cutFillDialog.updateSection(index, "fillArea", text)
             }
 
             QfToolButton {

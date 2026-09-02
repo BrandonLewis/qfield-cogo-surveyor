@@ -22,12 +22,16 @@ jobs:
       - name: Run the unit tests
         run: node --test "tests/*.test.js"
 
-  qml-lint:
-    name: QML lint
+  qml:
+    name: QML lint and load
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - uses: actions/setup-python@v5
         with:
@@ -35,6 +39,14 @@ jobs:
 
       - name: Install Qt tooling
         run: pip install PySide6-Essentials
+
+      # PySide6 needs a display and the usual X libraries to create Quick items.
+      - name: Install the Qt runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libgl1
 
       # QField's own QML modules are not available here, so unresolved imports
       # and the warnings that follow from them are expected and filtered out.
@@ -54,3 +66,12 @@ jobs:
             fi
           done
           exit $status
+
+      # Goes further than linting: actually instantiates main.qml against stub
+      # QField modules, then pushes data through every dialog so the Repeater
+      # delegates are built. Catches binding loops and null dereferences that
+      # only appear at runtime.
+      - name: Load the plugin QML
+        run: |
+          node tools/write-qml-stubs.js
+          xvfb-run -a python tests/load_qml.py

@@ -205,6 +205,10 @@ Rectangle {
             color: Theme.secondaryTextColor
             wrapMode: Text.WordWrap
             text: {
+                // `visible` does not stop a binding from evaluating, so this has
+                // to cope with there being no position at all.
+                if (!readout.position.valid)
+                    return "";
                 if (!readout.surveyState.hasDesign)
                     return qsTr("No design surface set - open Cut and fill to define one.");
                 if (readout.position.point.z === null)

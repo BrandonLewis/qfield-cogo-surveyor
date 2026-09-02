@@ -23,11 +23,6 @@ CogoDialog {
     readonly property var to: toPoint.value
     readonly property var solution: (from && to) ? Cogo.inverse(from, to) : null
 
-    function reset() {
-        fromPoint.clear();
-        toPoint.clear();
-    }
-
     PointInput {
         id: fromPoint
         tools: inverseDialog.tools
