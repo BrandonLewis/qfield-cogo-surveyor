@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Package the plugin
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Never ship a release that does not pass its own tests.
+      - name: Run the unit tests
+        run: node --test "tests/*.test.js"
+
+      # QField expects main.qml at the root of the archive, so the plugin
+      # directory's contents are zipped rather than the directory itself.
+      - name: Build the plugin archive
+        run: |
+          cd qfield-cogo-surveyor
+          zip -r "../qfield-cogo-surveyor-${GITHUB_REF_NAME}.zip" ./*
+          zip -r "../qfield-cogo-surveyor-latest.zip" ./*
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            qfield-cogo-surveyor-${{ github.ref_name }}.zip
+            qfield-cogo-surveyor-latest.zip
+          body: |
+            Install in QField: **Settings → Plugins → Install plugin from URL**, then paste
+
+            ```
+            https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/qfield-cogo-surveyor-${{ github.ref_name }}.zip
+            ```

@@ -1,0 +1,56 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit-tests:
+    name: COGO maths
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The survey maths lives in plain JavaScript resources that the QML engine
+      # imports, so it can be exercised in Node without QField in the loop.
+      - name: Run the unit tests
+        run: node --test "tests/*.test.js"
+
+  qml-lint:
+    name: QML lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt tooling
+        run: pip install PySide6-Essentials
+
+      # QField's own QML modules are not available here, so unresolved imports
+      # and the warnings that follow from them are expected and filtered out.
+      # Anything else is a real defect and fails the job.
+      - name: Lint the QML
+        run: |
+          QMLLINT="$(python -c 'import PySide6, os; print(os.path.join(os.path.dirname(PySide6.__file__), "qmllint"))')"
+          status=0
+          for file in qfield-cogo-surveyor/main.qml qfield-cogo-surveyor/ui/*.qml; do
+            output=$("$QMLLINT" "$file" 2>&1 \
+              | grep -E '^(Error|Warning):' \
+              | grep -viE '\[import\]|\[unqualified\]|unresolved-type|missing required property' || true)
+            if [ -n "$output" ]; then
+              echo "::error file=$file::$output"
+              echo "$output"
+              status=1
+            fi
+          done
+          exit $status

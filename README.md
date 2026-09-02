@@ -1,0 +1,196 @@
+# QField COGO Surveyor
+
+Heavy-civil coordinate geometry for [QField](https://qfield.org): inverse, traverse with closure
+and adjustment, circular and spiral curve layout, alignment station/offset, and real-time cut/fill
+against a design surface.
+
+QField 4.1 ships a built-in COGO framework covering the basics — point by XYZ, distance and angle
+from a point, circle intersections. That framework is C++ and its operation registry is not reachable
+from a QML plugin, so this plugin sits alongside it and adds the construction-survey work the
+built-ins do not cover: stationing, alignments, grade, and earthwork.
+
+## Installation
+
+In QField: **Settings → Plugins → Install plugin from URL**, then paste the URL of a release archive:
+
+```
+https://github.com/BrandonLewis/qfield-cogo-surveyor/releases/download/v0.1.0/qfield-cogo-surveyor-v0.1.0.zip
+```
+
+To build the archive yourself, zip the *contents* of the `qfield-cogo-surveyor/` directory — QField
+requires `main.qml` at the root of the archive:
+
+```bash
+cd qfield-cogo-surveyor && zip -r ../qfield-cogo-surveyor.zip ./*
+```
+
+Once installed the plugin adds a single toolbar button to the map canvas that opens a drawer of seven
+tools.
+
+## Tools
+
+### Inverse
+
+Two points in, everything between them out: horizontal and slope distance, azimuth and back azimuth,
+quadrant bearing, the latitude/departure breakdown, grade as a percentage and as a ratio, and the
+zenith angle. Points come from the GNSS receiver, a tap on the map, typed coordinates, or the point
+store.
+
+### Traverse
+
+Legs are entered the way a field book records them — **azimuth**, **bearing**, **angle right**,
+**angle left** or **deflection** — with optional zenith angles plus instrument and target heights for
+trigonometric levelling.
+
+The reduction reports linear misclosure, its azimuth, the northing/easting/elevation components and
+the relative precision as `1:N`. Closed loops can be adjusted by the **compass (Bowditch) rule** or
+the **transit rule**; both close the figure exactly. Enclosed area is reported in square units and
+acres or hectares. Interior-angle misclosure against `(n − 2) × 180` is available for balancing angles
+before the traverse is reduced.
+
+### Curve layout
+
+Circular curves solve from **any two independent values** — radius, degree of curve (arc or chord
+definition), delta, arc length, tangent, long chord, external, or middle ordinate — and return the
+complete element set. Placing the curve from its PI and back-tangent azimuth gives the PC, PT and
+radius point with stationing, plus the classic **deflection-angle and chord stakeout table** run from
+the PC, with radial azimuths from the curve centre for instrument setups on the radius point.
+
+Spiral-curve-spiral is solved as a clothoid: spiral angle θs, the shift `p` and offset `k`, total
+tangent Ts, external Es, long and short tangents, and the TS/SC/CS/ST key points with stationing,
+plus a spiral stakeout table that can be run from either end.
+
+### Alignment
+
+An alignment is built from its PIs; give any interior PI a radius to put a circular curve there. The
+plugin solves the tangent/arc element chain, flags curves whose tangents overrun their neighbouring
+PIs, and stations the whole thing from a start station.
+
+From there:
+
+- **Station and offset of a point** — solved through tangents *and* curves. Points past either end are
+  solved on the extended end tangent and flagged; points outside a sharp corner fall back to the
+  vertex.
+- **Coordinates from a station and offset** — for stakeout, with the design elevation alongside when a
+  design surface is defined.
+- **Offset lines** — true parallel offsets. Lines shift sideways, arcs keep their centre and change
+  radius so tangency is preserved, and un-curved corners are mitred.
+- **Stakeout station lists** — every even station plus the PC and PT of each curve.
+
+Offsets are signed throughout: **positive is right of the alignment looking up-station.**
+
+### Cut and fill
+
+Define the design surface as either a **flat elevation** (pads, parking bays) or a **profile plus a
+cross-section template** running along the alignment.
+
+Profiles are PVI lists with equal-tangent parabolic vertical curves; each curve reports its algebraic
+grade change `A`, its `K` value, its BVC/EVC, and its high or low point. Curves that overlap their
+neighbouring PVIs are flagged. Templates are width-and-slope segments running outward from the
+centreline on each side, with the outermost slope extended beyond the last segment.
+
+With a surface defined, any point gives design elevation, existing ground and the resulting cut or
+fill — with an **on-grade tolerance** so a hundredth of a foot does not read as cut.
+
+Earthwork volumes are computed by **average end area** with the prismoidal figure alongside, reported
+in cubic yards when working in feet and cubic metres when working in metres. Grid (borrow-pit) volumes
+are supported by the underlying library, which counts and reports cells it had to skip for a missing
+corner rather than silently under-reporting.
+
+### COGO points
+
+Everything the plugin computes or captures can be stored. Each point shows its station and offset
+against the active alignment. Points export to the clipboard as CSV, or into a QField layer through
+QField's own feature form, so attributes are filled in exactly as they are for any other capture.
+
+### Live readout
+
+A floating panel showing, in real time: the GNSS fix quality and horizontal accuracy, the current
+station and offset against the alignment, and the design elevation, ground elevation and cut/fill at
+the rod.
+
+The accuracy line is deliberately prominent, and the cut/fill panel turns red when the fix is worse
+than the configured threshold. **A cut/fill number is only as good as the fix behind it**, so the
+panel says so rather than showing a confident figure the crew should not grade from.
+
+## Conventions
+
+These hold throughout the plugin and its library:
+
+| Quantity | Convention |
+|---|---|
+| Coordinates | `{ x: Easting, y: Northing, z: Elevation }`, matching QGIS map coordinates |
+| Azimuth | Degrees clockwise from grid north, normalised to `[0, 360)` |
+| Offset | Signed; **positive is right** of the alignment looking up-station |
+| Cut / fill | `depth = ground − design`; positive is **cut**, negative is **fill** |
+| Deflection | Signed `(−180, 180]`; positive deflects right |
+| Stationing | `12+34.56` in feet; the station interval is configurable for metric chainage |
+| Units | The project CRS's own unit. Nothing is converted; only cubic yards and acres assume feet |
+
+Angles are accepted in any of the forms a crew actually types: `45.5`, `45-30-00`, `45 30 00`,
+`45d30m00s`, `45°30'00"`, and quadrant bearings such as `N45-30-00E`.
+
+## Settings
+
+Reached from QField's plugin manager (the **Configure** button) or the plugin's own settings tool:
+units, station interval, default stakeout interval, on-grade tolerance, GNSS accuracy warning
+threshold, and rod/antenna height.
+
+Rod height is subtracted from the receiver's elevation to give the elevation of the ground the rod
+stands on. Leave it at zero if QField already applies an antenna height in its own positioning
+settings — otherwise it will be applied twice.
+
+## Data storage
+
+Points, the alignment and the design surface are stored in QGIS **project variables**, so they persist
+across sessions and travel with the project through QFieldCloud. Saving is best-effort: if the project
+is read-only the plugin keeps working in memory and logs a warning rather than failing.
+
+## Development
+
+The survey mathematics lives in `qfield-cogo-surveyor/cogo/` as plain JavaScript resources that the
+QML engine imports. They have no Qt dependency, which means they can be unit tested directly in Node:
+
+```bash
+npm test          # 122 unit tests across the COGO, alignment, curve, traverse and grade libraries
+npm run icons     # regenerate the toolbar SVGs
+```
+
+`tests/qmljs.js` loads those files into Node by translating the two QML-specific directives
+(`.pragma library` and `.import`) and evaluating the rest verbatim, so the code under test is the same
+code QField runs.
+
+The QML is checked with `qmllint` (via `PySide6-Essentials`). QField's own QML modules are not
+available outside the app, so unresolved-import warnings and everything downstream of them are
+expected and filtered; anything else fails CI.
+
+```
+qfield-cogo-surveyor/
+├── qfield-cogo-surveyor/     # the plugin payload — this directory's contents are zipped
+│   ├── main.qml              # plugin root: shared services, toolbar, lifecycle
+│   ├── metadata.txt
+│   ├── cogo/                 # pure-JavaScript survey mathematics
+│   │   ├── Cogo.js           # primitives: inverse, forward, angles, intersections, stationing
+│   │   ├── Alignment.js      # tangent/arc alignments, station-offset, parallel offsets
+│   │   ├── Curves.js         # circular and clothoid solutions and stakeout tables
+│   │   ├── Traverse.js       # reduction, closure, compass and transit adjustment
+│   │   └── Grade.js          # vertical curves, profiles, templates, cut/fill, volumes
+│   ├── ui/                   # QML dialogs and shared components
+│   └── resources/images/
+├── tests/                    # Node unit tests for the cogo/ libraries
+└── tools/make-icons.js
+```
+
+### Testing status
+
+The COGO libraries are covered by 122 unit tests, including textbook worked examples for curves,
+vertical curves and traverse closure, and round-trip checks that station/offset and its inverse agree
+through both tangents and curves.
+
+The QML layer is checked by `qmllint` for syntax and structure, but **it has not yet been exercised
+inside a running QField**. Field verification against a known control point and a known design surface
+is the sensible next step before relying on it for production stakeout.
+
+## Licence
+
+GPL-2.0-or-later, matching QField itself. See [LICENSE](LICENSE).
