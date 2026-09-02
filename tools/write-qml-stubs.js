@@ -19,6 +19,25 @@ const STUBS = path.join(ROOT, "stubs");
 
 const files = {};
 
+// --- Module manifests ------------------------------------------------------
+
+// Everything under tests/qml-stubs/ is generated, so the qmldir files are
+// written here too rather than being committed alongside the ignored output.
+
+files[path.join(QFIELD, "qmldir")] = `module org.qfield
+QfToolButton 1.0 QfToolButton.qml
+QfToolButtonDrawer 1.0 QfToolButtonDrawer.qml
+QfButton 1.0 QfButton.qml
+QfComboBox 1.0 QfComboBox.qml
+QfSwitch 1.0 QfSwitch.qml
+QfMenu 1.0 QfMenu.qml
+QfDialog 1.0 QfDialog.qml
+`;
+
+files[path.join(THEME, "qmldir")] = `module Theme
+singleton Theme 1.0 Theme.qml
+`;
+
 // --- org.qfield controls ---------------------------------------------------
 
 files[path.join(QFIELD, "QfToolButton.qml")] = `import QtQuick
