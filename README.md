@@ -125,7 +125,7 @@ These hold throughout the plugin and its library:
 | Cut / fill | `depth = ground − design`; positive is **cut**, negative is **fill** |
 | Deflection | Signed `(−180, 180]`; positive deflects right |
 | Stationing | `12+34.56` in feet; the station interval is configurable for metric chainage |
-| Units | The project CRS's own unit. Nothing is converted; only cubic yards and acres assume feet |
+| Units | The project CRS's own unit: metres, US survey feet or international feet. Coordinates are not converted; GNSS heights and accuracies are converted from metres. Only cubic yards and acres assume feet |
 
 Angles are accepted in any of the forms a crew actually types: `45.5`, `45-30-00`, `45 30 00`,
 `45d30m00s`, `45°30'00"`, and quadrant bearings such as `N45-30-00E`.
@@ -136,9 +136,43 @@ Reached from QField's plugin manager (the **Configure** button) or the plugin's 
 units, station interval, default stakeout interval, on-grade tolerance, GNSS accuracy warning
 threshold, and rod/antenna height.
 
-Rod height is subtracted from the receiver's elevation to give the elevation of the ground the rod
-stands on. Leave it at zero if QField already applies an antenna height in its own positioning
-settings — otherwise it will be applied twice.
+### Units and the two feet
+
+The units are **metres**, **US survey feet** (1200/3937 m) or **international feet** (0.3048 m).
+Pick the one the project CRS uses: coordinates are taken as they are, and only GNSS heights and
+accuracies, which QField reports in metres, are converted. Every readout and the CSV export label
+which foot is in use: `US ft` for US survey feet, `ft` for international feet, `m` for metres. The
+two feet differ by 2 ppm, about 0.01 ft at 5000 ft of elevation.
+
+A project saved before 0.2.0 stored `ft`, which keeps meaning US survey feet, so nothing changes for
+it. A project with no saved COGO settings starts with the unit its CRS reports, when QField is built
+on QGIS 3.40 or later. Earlier QGIS cannot tell the feet apart (a US survey foot CRS reports plain
+feet), so there the plugin makes no suggestion and starts in US survey feet. A saved choice is never
+overridden.
+
+### GNSS heights
+
+The height is always taken in metres, before any conversion. The plugin runs its own coordinate
+transform with the altitude transformation skipped and QField's vertical grid applied, so the height
+is the receiver's, lifted from the ellipsoid to the geoid by the grid set in QField's positioning
+settings. It does not use QField's projected height, which passes through the project CRS: a compound
+CRS with a vertical part in feet would hand back feet, and converting those again would be wrong. If
+the project CRS does change the height, the plugin says so once and carries on with QField's geoid
+setting, so set the geoid grid there.
+
+### Rod and antenna height
+
+There is one rod height, taken off once:
+
+- **QField's antenna height on** (QField's positioning settings): QField's receiver has already taken
+  it off. The plugin's rod height field shows it, converted to the survey units, read-only and
+  labelled as coming from QField. Change it in QField.
+- **QField's antenna height off**: the plugin's own rod height, entered in the survey units, comes
+  off after the height is converted.
+
+Switching QField's setting mid-session takes effect on the next reading. Every stored GNSS shot
+records the rod height used and its source (`qfield` or `plugin`), and the CSV export carries both
+in `rod_height` and `rod_height_source`, after a `units` column.
 
 ## Data storage
 
@@ -152,7 +186,7 @@ The survey mathematics lives in `qfield-cogo-surveyor/cogo/` as plain JavaScript
 QML engine imports. They have no Qt dependency, which means they can be unit tested directly in Node:
 
 ```bash
-npm test          # 122 unit tests across the COGO, alignment, curve, traverse and grade libraries
+npm test          # 135 unit tests across the COGO, alignment, curve, traverse, grade and height libraries
 npm run icons     # regenerate the toolbar SVGs
 npm run stubs     # regenerate the stub QML modules used by the load test
 ```
@@ -194,7 +228,7 @@ qfield-cogo-surveyor/
 
 ### Testing status
 
-The COGO libraries are covered by 122 unit tests, including textbook worked examples for curves,
+The COGO libraries are covered by 135 unit tests, including textbook worked examples for curves,
 vertical curves and traverse closure, and round-trip checks that station/offset and its inverse agree
 through both tangents and curves.
 

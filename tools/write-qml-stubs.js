@@ -32,6 +32,7 @@ QfComboBox 1.0 QfComboBox.qml
 QfSwitch 1.0 QfSwitch.qml
 QfMenu 1.0 QfMenu.qml
 QfDialog 1.0 QfDialog.qml
+CoordinateTransformer 1.0 CoordinateTransformer.qml
 `;
 
 files[path.join(THEME, "qmldir")] = `module Theme
@@ -100,6 +101,33 @@ files[path.join(QFIELD, "QfDialog.qml")] = `import QtQuick.Controls
 Dialog {}
 `;
 
+// QField's CoordinateTransformer (QgsQuickCoordinateTransformer). The two stub*
+// properties are test hooks standing in for what PROJ would do: the vertical
+// grid shift, and the scale a project CRS with a vertical part in feet would
+// put on z when the altitude transformation is not skipped.
+files[path.join(QFIELD, "CoordinateTransformer.qml")] = `import QtQuick
+
+QtObject {
+    property var destinationCrs: null
+    property var transformContext: null
+    property bool skipAltitudeTransformation: false
+    property string verticalGrid: ""
+    property real deltaZ: 0
+
+    property real stubGridShift: 0
+    property real stubVerticalFactor: 1
+
+    function transformPosition(p) {
+        let z = p.z;
+        if (!skipAltitudeTransformation)
+            z = z * stubVerticalFactor;
+        if (verticalGrid !== "")
+            z = p.z + stubGridShift;
+        return { "x": p.x, "y": p.y, "z": z + deltaZ };
+    }
+}
+`;
+
 // --- Theme -----------------------------------------------------------------
 
 const THEME_COLORS = ["mainColor", "mainOverlayColor", "mainBackgroundColor", "mainBackgroundColorSemiOpaque", "mainTextColor", "mainTextDisabledColor", "secondaryTextColor", "controlBackgroundColor", "controlBackgroundAlternateColor", "controlBackgroundDisabledColor", "controlBorderColor", "buttonColor", "buttonBackgroundColor", "toolButtonColor", "toolButtonBackgroundColor", "groupBoxBackgroundColor", "scrollBarBackgroundColor", "goodColor", "warningColor", "errorColor", "darkGray", "darkGraySemiOpaque", "gray", "lightGray", "lightestGray", "light", "positionColor", "accuracyBad", "accuracyTolerated", "accuracyExcellent"];
@@ -142,7 +170,10 @@ QtObject {
         property int width: 1080
         property int height: 1920
         property QtObject contentItem: null
-        function displayToast(message) {}
+        property string lastToast: ""
+        function displayToast(message) {
+            lastToast = message;
+        }
     }
 
     property QtObject canvas: QtObject {
@@ -160,9 +191,24 @@ QtObject {
         property bool active: false
         property var positionInformation: null
         property var projectedPosition: null
+        property var sourcePosition: null
+        property real antennaHeight: 0
+        property int elevationCorrectionMode: 0
         property QtObject coordinateTransformer: QtObject {
             property var destinationCrs: null
+            property var transformContext: null
+            property bool skipAltitudeTransformation: false
+            property string verticalGrid: ""
         }
+    }
+
+    // QField's positioningSettings (QfPositioningSettings.qml), found by name.
+    property QtObject settings: QtObject {
+        property real antennaHeight: 0
+        property bool antennaHeightActivated: false
+        property bool skipAltitudeCorrection: false
+        property string verticalGrid: ""
+        property int elevationCorrectionMode: 0
     }
 
     property QtObject handler: QtObject {
@@ -192,6 +238,8 @@ QtObject {
     function findItemByObjectName(name) {
         if (name === "pointHandler")
             return handler;
+        if (name === "positioningSettings")
+            return settings;
         return null;
     }
 }
@@ -201,6 +249,7 @@ files[path.join(STUBS, "StubProject.qml")] = `import QtQuick
 
 QtObject {
     property var crs: null
+    property var transformContext: null
     property string homePath: ""
     function mapLayersByName(name) {
         return [];

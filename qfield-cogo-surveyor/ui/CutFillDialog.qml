@@ -500,7 +500,7 @@ CogoDialog {
                 if (!cutFillDialog.volumes)
                     return "--";
                 const v = cutFillDialog.volumes;
-                return cutFillDialog.surveyState.units === "ft" ? `${v.cutVolumeYards.toFixed(1)} cy` : `${v.cutVolume.toFixed(1)} m³`;
+                return cutFillDialog.surveyState.isFeet ? `${v.cutVolumeYards.toFixed(1)} cy` : `${v.cutVolume.toFixed(1)} m³`;
             }
         }
 
@@ -511,7 +511,7 @@ CogoDialog {
                 if (!cutFillDialog.volumes)
                     return "--";
                 const v = cutFillDialog.volumes;
-                return cutFillDialog.surveyState.units === "ft" ? `${v.fillVolumeYards.toFixed(1)} cy` : `${v.fillVolume.toFixed(1)} m³`;
+                return cutFillDialog.surveyState.isFeet ? `${v.fillVolumeYards.toFixed(1)} cy` : `${v.fillVolume.toFixed(1)} m³`;
             }
         }
 
@@ -523,8 +523,8 @@ CogoDialog {
                 if (!cutFillDialog.volumes)
                     return "--";
                 const v = cutFillDialog.volumes;
-                const net = cutFillDialog.surveyState.units === "ft" ? v.netVolumeYards : v.netVolume;
-                const unit = cutFillDialog.surveyState.units === "ft" ? "cy" : "m³";
+                const net = cutFillDialog.surveyState.isFeet ? v.netVolumeYards : v.netVolume;
+                const unit = cutFillDialog.surveyState.isFeet ? "cy" : "m³";
                 return `${net.toFixed(1)} ${unit}  (${net >= 0 ? qsTr("export") : qsTr("import")})`;
             }
         }
@@ -535,7 +535,7 @@ CogoDialog {
                 if (!cutFillDialog.volumes)
                     return "--";
                 const v = cutFillDialog.volumes;
-                if (cutFillDialog.surveyState.units === "ft")
+                if (cutFillDialog.surveyState.isFeet)
                     return `${Cogo.toCubicYards(v.prismoidalCutVolume).toFixed(1)} / ${Cogo.toCubicYards(v.prismoidalFillVolume).toFixed(1)} cy`;
                 return `${v.prismoidalCutVolume.toFixed(1)} / ${v.prismoidalFillVolume.toFixed(1)} m³`;
             }

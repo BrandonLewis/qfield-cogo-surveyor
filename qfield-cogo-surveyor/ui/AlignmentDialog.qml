@@ -289,7 +289,7 @@ CogoDialog {
             Layout.fillWidth: true
             font: Theme.tinyFont
             text: qsTr("Show on map")
-            onClicked: alignmentDialog.tools.flashLine(Alignment.centerlinePoints(alignmentDialog.alignment, alignmentDialog.surveyState.units === "ft" ? 5 : 2))
+            onClicked: alignmentDialog.tools.flashLine(Alignment.centerlinePoints(alignmentDialog.alignment, alignmentDialog.surveyState.isFeet ? 5 : 2))
         }
 
         QfButton {
@@ -454,7 +454,7 @@ CogoDialog {
             text: qsTr("Show")
             enabled: offsetLineField.text.trim() !== "" && isFinite(Number(offsetLineField.text))
             onClicked: {
-                const line = Alignment.offsetAlignment(alignmentDialog.alignment, Number(offsetLineField.text), alignmentDialog.surveyState.units === "ft" ? 5 : 2);
+                const line = Alignment.offsetAlignment(alignmentDialog.alignment, Number(offsetLineField.text), alignmentDialog.surveyState.isFeet ? 5 : 2);
                 alignmentDialog.tools.flashLine(line);
             }
         }

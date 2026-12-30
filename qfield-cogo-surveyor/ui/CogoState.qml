@@ -23,19 +23,24 @@ Item {
 
     // --- Preferences -------------------------------------------------------
 
-    // "ft" or "m". Volumes report cubic yards only when working in feet.
+    // "ft" (US survey feet), "ift" (international feet) or "m". "ft" was the
+    // only foot before 0.2.0, so a saved "ft" keeps meaning US survey feet.
+    // Volumes report cubic yards only when working in feet.
     property string units: "ft"
-    property real stationInterval: units === "ft" ? 100 : 1000
-    property real stakeoutInterval: units === "ft" ? 50 : 20
+    readonly property bool isFeet: Cogo.isFeet(units)
+    property real stationInterval: isFeet ? 100 : 1000
+    property real stakeoutInterval: isFeet ? 50 : 20
     // Cut/fill inside this band reads ON GRADE rather than a stray hundredth.
-    property real gradeTolerance: units === "ft" ? 0.02 : 0.005
+    property real gradeTolerance: isFeet ? 0.02 : 0.005
     // Warn when the GNSS horizontal accuracy is worse than this.
-    property real accuracyWarning: units === "ft" ? 0.16 : 0.05
-    // Rod/pole height subtracted from the GNSS elevation to reach the ground.
+    property real accuracyWarning: isFeet ? 0.16 : 0.05
+    // The plugin's own rod/pole height, in survey units. Used only while
+    // QField's antenna height is off; see `rod` in main.qml.
     property real antennaHeight: 0.0
 
-    readonly property string distanceUnit: units === "ft" ? "ft" : "m"
-    readonly property string volumeUnit: units === "ft" ? "cy" : "m³"
+    // "US ft", "ft" or "m": every readout says which foot.
+    readonly property string distanceUnit: Cogo.unitLabel(units)
+    readonly property string volumeUnit: isFeet ? "cy" : "m³"
 
     // --- Data --------------------------------------------------------------
 
@@ -108,7 +113,10 @@ Item {
 
     // --- Point store -------------------------------------------------------
 
-    function addPoint(point, name, desc) {
+    // `rod`, for a GNSS shot, is { rodHeight, rodHeightSource } from
+    // currentPosition(): which rod height came off, and whether it was QField's
+    // antenna height ("qfield") or the plugin's own ("plugin").
+    function addPoint(point, name, desc, rod) {
         const list = points.slice();
         const finalName = (name && String(name).trim() !== "") ? String(name).trim() : nextPointName();
         list.push({
@@ -116,7 +124,9 @@ Item {
             "x": point.x,
             "y": point.y,
             "z": (point.z === undefined || point.z === null) ? null : point.z,
-            "desc": desc || ""
+            "desc": desc || "",
+            "rodHeight": rod ? rod.rodHeight : null,
+            "rodHeightSource": rod ? rod.rodHeightSource : ""
         });
         points = list;
         save();
@@ -157,9 +167,11 @@ Item {
     }
 
     function pointsAsCsv() {
-        let out = "name,northing,easting,elevation,description\n";
-        for (const p of points)
-            out += `${p.name},${p.y},${p.x},${p.z === null ? "" : p.z},"${String(p.desc).replace(/"/g, '""')}"\n`;
+        let out = "name,northing,easting,elevation,description,units,rod_height,rod_height_source\n";
+        for (const p of points) {
+            const rodHeight = (p.rodHeight === undefined || p.rodHeight === null) ? "" : p.rodHeight;
+            out += `${p.name},${p.y},${p.x},${p.z === null ? "" : p.z},"${String(p.desc).replace(/"/g, '""')}",${distanceUnit},${rodHeight},${p.rodHeightSource || ""}\n`;
+        }
         return out;
     }
 
@@ -215,7 +227,7 @@ Item {
 
         try {
             const data = JSON.parse(payload);
-            units = data.units || "ft";
+            units = Cogo.normaliseUnits(data.units);
             if (data.stationInterval !== undefined)
                 stationInterval = data.stationInterval;
             if (data.stakeoutInterval !== undefined)

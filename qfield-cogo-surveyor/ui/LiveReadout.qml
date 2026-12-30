@@ -219,8 +219,8 @@ Rectangle {
 
         Label {
             Layout.fillWidth: true
-            visible: readout.surveyState.antennaHeight !== 0 && readout.position.valid
-            text: qsTr("Rod height %1 %2 applied.").arg(readout.surveyState.antennaHeight.toFixed(3)).arg(readout.surveyState.distanceUnit)
+            visible: readout.position.valid && readout.position.rodHeight !== 0
+            text: (readout.position.rodHeightSource === "qfield" ? qsTr("Rod height %1 %2 applied (QField's antenna height).") : qsTr("Rod height %1 %2 applied.")).arg(readout.position.valid ? readout.position.rodHeight.toFixed(3) : "").arg(readout.surveyState.distanceUnit)
             font: Theme.tinyFont
             color: Theme.secondaryTextColor
             wrapMode: Text.WordWrap

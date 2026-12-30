@@ -22,6 +22,21 @@ CogoDialog {
 
     readonly property var surveyState: tools.surveyState
 
+    // Store the current GNSS fix, recording which rod height came off it.
+    function storeGnssPosition() {
+        const position = tools.currentPosition();
+        if (!position.valid) {
+            tools.toast(qsTr("No valid GNSS position is available."));
+            return;
+        }
+        const name = surveyState.addPoint(position.point, "", descriptionField.text, {
+            "rodHeight": position.rodHeight,
+            "rodHeightSource": position.rodHeightSource
+        });
+        tools.reportAccuracy(position);
+        tools.toast(qsTr("Point %1 stored.").arg(name));
+    }
+
     SectionHeader {
         text: qsTr("Capture")
     }
@@ -34,16 +49,7 @@ CogoDialog {
             Layout.fillWidth: true
             font: Theme.tinyFont
             text: qsTr("Store GNSS position")
-            onClicked: {
-                const position = pointsDialog.tools.currentPosition();
-                if (!position.valid) {
-                    pointsDialog.tools.toast(qsTr("No valid GNSS position is available."));
-                    return;
-                }
-                const name = pointsDialog.surveyState.addPoint(position.point, "", descriptionField.text);
-                pointsDialog.tools.reportAccuracy(position);
-                pointsDialog.tools.toast(qsTr("Point %1 stored.").arg(name));
-            }
+            onClicked: pointsDialog.storeGnssPosition()
         }
 
         QfButton {

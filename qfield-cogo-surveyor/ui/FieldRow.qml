@@ -16,6 +16,7 @@ ColumnLayout {
     property alias label: labelItem.text
     property alias text: field.text
     property alias placeholderText: field.placeholderText
+    property alias readOnly: field.readOnly
     property string suffix: ""
     property string hint: ""
     property string error: ""
