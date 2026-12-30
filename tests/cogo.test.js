@@ -209,3 +209,8 @@ test("grade helpers", () => {
   close(C.gradeRatio(1, 3), 3);
   assert.strictEqual(C.gradeRatio(0, 100), null);
 });
+
+test("GNSS metres convert to US survey feet, and pass through in metric projects", () => {
+  close(C.fromMetres(1200, "ft"), 3937);
+  close(C.fromMetres(12.5, "m"), 12.5);
+});

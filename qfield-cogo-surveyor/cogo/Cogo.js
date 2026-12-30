@@ -28,6 +28,12 @@ function pt(x, y, z) {
   };
 }
 
+// QField reports GNSS heights and accuracies in metres whatever the project CRS.
+// Feet are US survey feet, matching state plane coordinates.
+function fromMetres(value, units) {
+  return units === "ft" ? value * 3937.0 / 1200.0 : value;
+}
+
 function isPoint(p) {
   return !!p && isFinite(p.x) && isFinite(p.y);
 }

@@ -3,5 +3,5 @@ name=COGO Surveyor
 description=Heavy-civil coordinate geometry for field survey: inverse, traverse with closure and adjustment, circular and spiral curve layout, alignment station/offset, and real-time cut/fill against a design surface.
 author=Brandon Lewis
 icon=resources/images/cogo.svg
-version=0.1.0
+version=0.1.1
 homepage=https://github.com/BrandonLewis/qfield-cogo-surveyor

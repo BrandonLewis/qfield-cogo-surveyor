@@ -52,7 +52,8 @@ Item {
      * The current GNSS position in project coordinates.
      *
      * Elevation is the receiver's elevation less the configured rod height, so
-     * it is the elevation of the ground the rod is standing on. Accuracy is
+     * it is the elevation of the ground the rod is standing on. QField's metres
+     * are converted to the survey units here, once, for every tool. Accuracy is
      * carried through so callers can refuse to grade from a poor fix.
      */
     function currentPosition() {
@@ -78,15 +79,17 @@ Item {
         }
 
         let elevation = null;
+        // The vertical grid shift (geoid) is applied to projectedPosition only;
+        // positionInformation.elevation is still the uncorrected receiver height.
         if (information.elevationValid) {
-            elevation = information.elevation - cogoState.antennaHeight;
+            elevation = Cogo.fromMetres(positioning.projectedPosition.z, cogoState.units) - cogoState.antennaHeight;
         }
 
         return {
             "valid": true,
             "point": Cogo.pt(projected.x, projected.y, elevation),
-            "accuracy": information.haccValid ? information.hacc : null,
-            "verticalAccuracy": information.vaccValid ? information.vacc : null,
+            "accuracy": information.haccValid ? Cogo.fromMetres(information.hacc, cogoState.units) : null,
+            "verticalAccuracy": information.vaccValid ? Cogo.fromMetres(information.vacc, cogoState.units) : null,
             "fixDescription": information.fixStatusDescription || information.qualityDescription || qsTr("Position")
         };
     }
