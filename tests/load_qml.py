@@ -167,10 +167,13 @@ def _exercises() -> list[tuple[str, str]]:
             positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 };
             positioning.active = true;
             surveyState.units = "ft";
-            surveyState.antennaHeight = 0;
+            // The rod height is in survey units, so it comes off after the
+            // conversion: 39.37 ft less a 2 ft rod.
+            surveyState.antennaHeight = 2;
             const fix = currentPosition();
-            if (Math.abs(fix.point.z - 39.37) > 1e-6)
-                throw new Error("elevation " + fix.point.z + ", expected 39.37 ft");
+            surveyState.antennaHeight = 0;
+            if (Math.abs(fix.point.z - 37.37) > 1e-6)
+                throw new Error("elevation " + fix.point.z + ", expected 37.37 ft");
             if (Math.abs(fix.accuracy - 0.03937) > 1e-6 || Math.abs(fix.verticalAccuracy - 0.07874) > 1e-6)
                 throw new Error("accuracy is not in survey feet");
             """,
