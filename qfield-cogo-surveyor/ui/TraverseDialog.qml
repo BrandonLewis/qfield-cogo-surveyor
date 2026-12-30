@@ -307,7 +307,7 @@ CogoDialog {
                 if (traverseDialog.finalPoints.length < 3)
                     return "--";
                 const a = Traverse.traverseArea(traverseDialog.finalPoints);
-                const unit = traverseDialog.tools.surveyState.units === "ft" ? qsTr("%1 ac").arg(a.acres.toFixed(4)) : qsTr("%1 ha").arg(a.hectares.toFixed(4));
+                const unit = traverseDialog.tools.surveyState.isFeet ? qsTr("%1 ac").arg(a.acres.toFixed(4)) : qsTr("%1 ha").arg(a.hectares.toFixed(4));
                 return `${a.squareUnits.toFixed(1)}  (${unit})`;
             }
         }

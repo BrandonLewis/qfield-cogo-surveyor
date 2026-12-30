@@ -30,6 +30,22 @@ Item {
     property var pointHandler: iface.findItemByObjectName("pointHandler")
     property var dashBoard: iface.findItemByObjectName("dashBoard")
     property var overlayFeatureFormDrawer: iface.findItemByObjectName("overlayFeatureFormDrawer")
+    // QField's positioning settings: antennaHeight (metres), antennaHeightActivated,
+    // verticalGrid, skipAltitudeCorrection, elevationCorrectionMode.
+    property var positioningSettings: iface.findItemByObjectName("positioningSettings")
+
+    /**
+     * The one rod height in force, in survey units, and where it comes from.
+     * QField's antenna height wins when it is on, because QField's receiver has
+     * already taken it off; otherwise the plugin's own rod height applies.
+     */
+    readonly property var rod: Cogo.rodHeight(Cogo.qfieldAntenna(positioningSettings, positioning ? positioning.antennaHeight : 0), cogoState.antennaHeight, cogoState.units)
+
+    // Shown once per project, so a binding that reads positions does not toast
+    // on every fix. Mutated in place, so writing it notifies nothing.
+    property var heightNotice: ({
+            "shown": false
+        })
 
     readonly property var surveyState: cogoState
 
@@ -42,6 +58,56 @@ Item {
         id: cogoState
     }
 
+    /**
+     * Our own transform for the height, so it is always in metres.
+     *
+     * QField's projectedPosition.z passes through the project CRS. When that CRS
+     * is compound, with a vertical part in feet, z comes back in feet and the
+     * conversion to survey units would be applied twice. Skipping the altitude
+     * transformation keeps z as the receiver's metres, and the same vertical
+     * grid QField uses then lifts it from the ellipsoid to the geoid, still in
+     * metres. Only z is read from it.
+     */
+    CoordinateTransformer {
+        id: heightTransformer
+        destinationCrs: qgisProject ? qgisProject.crs : null
+        transformContext: positioning && positioning.coordinateTransformer ? positioning.coordinateTransformer.transformContext : null
+        skipAltitudeTransformation: true
+        verticalGrid: positioning && positioning.coordinateTransformer ? positioning.coordinateTransformer.verticalGrid : ""
+        deltaZ: 0
+    }
+
+    // The receiver height in metres, ellipsoid to geoid by QField's own grid
+    // when one is set. Null when it cannot be had.
+    function heightMetres() {
+        try {
+            const p = heightTransformer.transformPosition(positioning.sourcePosition);
+            return (p && isFinite(p.z)) ? p.z : null;
+        } catch (error) {
+            console.warn("COGO Surveyor: could not transform the GNSS height - " + error);
+            return null;
+        }
+    }
+
+    // The units the project's CRS suggests, or null. QGIS before 3.40 cannot
+    // tell the two feet apart, so Cogo.suggestUnits ignores it there.
+    function suggestedUnits() {
+        try {
+            const distanceUnit = (typeof Qgis !== "undefined" && Qgis.DistanceUnit) ? Qgis.DistanceUnit : null;
+            const crs = qgisProject ? qgisProject.crs : null;
+            return crs ? Cogo.suggestUnits(crs.mapUnits, distanceUnit) : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    // Read the project's saved state; with none, start from the CRS's suggestion.
+    function restoreState() {
+        heightNotice.shown = false;
+        if (!cogoState.restore())
+            cogoState.units = suggestedUnits() || "ft";
+    }
+
     // --- Shared services offered to the dialogs -----------------------------
 
     function toast(message) {
@@ -51,10 +117,11 @@ Item {
     /**
      * The current GNSS position in project coordinates.
      *
-     * Elevation is the receiver's elevation less the configured rod height, so
-     * it is the elevation of the ground the rod is standing on. QField's metres
-     * are converted to the survey units here, once, for every tool. Accuracy is
-     * carried through so callers can refuse to grade from a poor fix.
+     * Elevation is the receiver's height less the rod height, so it is the
+     * elevation of the ground the rod is standing on. The height is taken in
+     * metres (see heightTransformer), converted to the survey units here, once,
+     * for every tool, and the rod height comes off exactly once (see `rod`).
+     * Accuracy is carried through so callers can refuse to grade from a poor fix.
      */
     function currentPosition() {
         const blank = {
@@ -78,16 +145,29 @@ Item {
             return blank;
         }
 
+        const rodInUse = plugin.rod;
         let elevation = null;
-        // The vertical grid shift (geoid) is applied to projectedPosition only;
-        // positionInformation.elevation is still the uncorrected receiver height.
+        let projectHeightTransformed = false;
+        // positionInformation.elevation has no geoid applied; heightMetres() does.
         if (information.elevationValid) {
-            elevation = Cogo.fromMetres(positioning.projectedPosition.z, cogoState.units) - cogoState.antennaHeight;
+            const metres = heightMetres();
+            elevation = Cogo.groundElevation(metres, cogoState.units, rodInUse);
+            const projectedZ = positioning.projectedPosition ? positioning.projectedPosition.z : NaN;
+            projectHeightTransformed = Cogo.projectHeightMismatch(projectedZ, metres);
+            if (projectHeightTransformed && !heightNotice.shown) {
+                heightNotice.shown = true;
+                const message = qsTr("The project CRS has a vertical part that changes GNSS heights. COGO Surveyor ignores it and uses QField's geoid setting instead.");
+                console.info("COGO Surveyor: " + message);
+                toast(message);
+            }
         }
 
         return {
             "valid": true,
             "point": Cogo.pt(projected.x, projected.y, elevation),
+            "rodHeight": rodInUse.height,
+            "rodHeightSource": rodInUse.source,
+            "projectHeightTransformed": projectHeightTransformed,
             "accuracy": information.haccValid ? Cogo.fromMetres(information.hacc, cogoState.units) : null,
             "verticalAccuracy": information.vaccValid ? Cogo.fromMetres(information.vacc, cogoState.units) : null,
             "fixDescription": information.fixStatusDescription || information.qualityDescription || qsTr("Position")
@@ -368,7 +448,7 @@ Item {
             console.warn("COGO Surveyor: the map canvas point handler is unavailable; map picking is disabled.");
         }
 
-        cogoState.restore();
+        restoreState();
     }
 
     Component.onDestruction: {
@@ -384,7 +464,7 @@ Item {
             // Clear without saving first, so the previous project's data is not
             // written over the one that just opened.
             cogoState.clearInMemory();
-            cogoState.restore();
+            restoreState();
             liveReadout.visible = false;
             plugin.cancelPick();
         }

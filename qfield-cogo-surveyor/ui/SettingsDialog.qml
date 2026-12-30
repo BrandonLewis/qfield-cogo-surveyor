@@ -17,6 +17,10 @@ CogoDialog {
     title: qsTr("COGO Surveyor settings")
 
     readonly property var surveyState: tools.surveyState
+    readonly property var unitValues: ["ft", "ift", "m"]
+    readonly property bool rodFromQField: tools.rod.source === "qfield"
+    // The rod height row, reachable for the load test.
+    readonly property alias rodField: rodRow
 
     function commit(property, text, minimum) {
         const value = Number(text);
@@ -46,10 +50,10 @@ CogoDialog {
         QfComboBox {
             Layout.fillWidth: true
             font: Theme.tinyFont
-            model: [qsTr("Feet"), qsTr("Metres")]
-            currentIndex: settingsDialog.surveyState.units === "ft" ? 0 : 1
+            model: [qsTr("US survey feet (US ft)"), qsTr("International feet (ft)"), qsTr("Metres (m)")]
+            currentIndex: Math.max(0, settingsDialog.unitValues.indexOf(settingsDialog.surveyState.units))
             onActivated: {
-                settingsDialog.surveyState.units = currentIndex === 0 ? "ft" : "m";
+                settingsDialog.surveyState.units = settingsDialog.unitValues[currentIndex];
                 settingsDialog.surveyState.save();
             }
         }
@@ -57,7 +61,7 @@ CogoDialog {
 
     Label {
         width: parent.width
-        text: qsTr("This is the unit of the project's coordinate system, not a conversion. Volumes report cubic yards in feet and cubic metres in metres.")
+        text: qsTr("Match the unit of the project's coordinate system: coordinates are not converted. GNSS heights and accuracies arrive in metres and are converted to this unit. US survey feet are 1200/3937 m, international feet 0.3048 m. Volumes report cubic yards in feet and cubic metres in metres.")
         font: Theme.tinyFont
         color: Theme.secondaryTextColor
         wrapMode: Text.WordWrap
@@ -102,11 +106,16 @@ CogoDialog {
     }
 
     FieldRow {
-        label: qsTr("Rod / antenna height")
+        id: rodRow
+        label: settingsDialog.rodFromQField ? qsTr("Rod / antenna height (from QField)") : qsTr("Rod / antenna height")
         suffix: settingsDialog.surveyState.distanceUnit
-        hint: qsTr("Subtracted from the receiver's elevation to reach the ground. Leave at zero if QField already applies it in the positioning settings.")
-        text: String(settingsDialog.surveyState.antennaHeight)
-        onEditingFinished: settingsDialog.commit("antennaHeight", text)
+        hint: settingsDialog.rodFromQField ? qsTr("QField's antenna height is on in its positioning settings, so QField takes it off and the plugin uses it. Change it there.") : qsTr("Subtracted from the receiver's elevation to reach the ground. Turn on QField's own antenna height instead and the plugin uses that.")
+        readOnly: settingsDialog.rodFromQField
+        text: settingsDialog.rodFromQField ? settingsDialog.tools.rod.height.toFixed(3) : String(settingsDialog.surveyState.antennaHeight)
+        onEditingFinished: {
+            if (!settingsDialog.rodFromQField)
+                settingsDialog.commit("antennaHeight", text);
+        }
     }
 
     SectionHeader {

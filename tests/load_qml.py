@@ -30,6 +30,9 @@ STUBS = ROOT / "tests" / "qml-stubs"
 IGNORED_FRAGMENTS = (
     "qrc:/themes/qfield",
     "Unable to assign [undefined]",
+    # Windows' clipboard is held by other processes; a read-only TextField asks
+    # it whether it can paste. Noise from the desktop, not the plugin.
+    "obtain clipboard",
 )
 
 collected: list[str] = []
@@ -69,6 +72,8 @@ def main() -> int:
     # so it cannot be a stub singleton; a plain map gives the same access.
     context.setContextProperty("Qgis", {
         "GeometryType": {"Point": 0, "Line": 1, "Polygon": 2},
+        # Qgis.DistanceUnit as QGIS 3.40+ numbers it.
+        "DistanceUnit": {"Meters": 0, "Kilometers": 1, "Feet": 2, "FeetUSSurvey": 29},
         "WkbType": {
             "Point": 1, "PointZ": 1001, "PointM": 2001, "PointZM": 3001,
             "MultiPoint": 4, "MultiPointZ": 1004,
@@ -109,6 +114,36 @@ def main() -> int:
 
     print("main.qml loaded, instantiated and exercised cleanly.")
     return 0
+
+
+# A GNSS fix every height exercise starts from, and the state it leaves behind.
+GNSS_SETUP = """
+    function expectNear(actual, expected, what) {
+        if (actual === null || Math.abs(actual - expected) > 1e-6)
+            throw new Error(what + " " + actual + ", expected " + expected);
+    }
+    positioning.positionInformation = {
+        "latitudeValid": true, "longitudeValid": true,
+        "elevation": -20.0, "elevationValid": true,
+        "hacc": 0.012, "haccValid": true, "vacc": 0.024, "vaccValid": true
+    };
+    positioning.sourcePosition = { "x": -121.1, "y": 38.7, "z": -20.0 };
+    positioning.projectedPosition = { "x": 1500, "y": 5000, "z": -20.0 };
+    positioning.active = true;
+    surveyState.units = "ft";
+    surveyState.antennaHeight = 0;
+"""
+
+GNSS_RESET = """
+    positioning.coordinateTransformer.verticalGrid = "";
+    heightTransformer.stubGridShift = 0;
+    heightTransformer.stubVerticalFactor = 1;
+    positioningSettings.antennaHeightActivated = false;
+    positioningSettings.antennaHeight = 0;
+    positioning.antennaHeight = 0;
+    surveyState.units = "ft";
+    surveyState.antennaHeight = 0;
+"""
 
 
 def _exercises() -> list[tuple[str, str]]:
@@ -157,25 +192,156 @@ def _exercises() -> list[tuple[str, str]]:
             """,
         ),
         (
-            "read a GNSS position in survey feet with the geoid grid applied",
-            """
-            positioning.positionInformation = {
-                "latitudeValid": true, "longitudeValid": true,
-                "elevation": -20.0, "elevationValid": true,
-                "hacc": 0.012, "haccValid": true, "vacc": 0.024, "vaccValid": true
-            };
+            "apply the geoid grid to the metres the receiver reports",
+            GNSS_SETUP + """
+            // Ellipsoidal -20 m, and a grid that lifts it 32 m to 12 m.
+            positioning.coordinateTransformer.verticalGrid = "geoid.tif";
+            heightTransformer.stubGridShift = 32;
             positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 };
-            positioning.active = true;
-            surveyState.units = "ft";
             // The rod height is in survey units, so it comes off after the
-            // conversion: 39.37 ft less a 2 ft rod.
+            // conversion: 39.37 US ft less a 2 ft rod.
             surveyState.antennaHeight = 2;
             const fix = currentPosition();
-            surveyState.antennaHeight = 0;
-            if (Math.abs(fix.point.z - 37.37) > 1e-6)
-                throw new Error("elevation " + fix.point.z + ", expected 37.37 ft");
-            if (Math.abs(fix.accuracy - 0.03937) > 1e-6 || Math.abs(fix.verticalAccuracy - 0.07874) > 1e-6)
-                throw new Error("accuracy is not in survey feet");
+            expectNear(fix.point.z, 37.37, "elevation");
+            expectNear(fix.accuracy, 0.03937, "horizontal accuracy");
+            expectNear(fix.verticalAccuracy, 0.07874, "vertical accuracy");
+            if (fix.projectHeightTransformed)
+                throw new Error("a plain CRS was reported as transforming heights");
+            """ + GNSS_RESET,
+        ),
+        (
+            "keep the height in metres when the project CRS has a vertical part in feet",
+            GNSS_SETUP + """
+            // QField's own projected z went through a compound CRS and came back
+            // in US feet. The plugin must not convert that a second time.
+            heightTransformer.stubVerticalFactor = 3937 / 1200;
+            positioning.sourcePosition = { "x": -121.1, "y": 38.7, "z": 12.0 };
+            positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 * 3937 / 1200 };
+            const fix = currentPosition();
+            expectNear(fix.point.z, 39.37, "elevation");
+            if (!fix.projectHeightTransformed || !liveReadout.position.projectHeightTransformed)
+                throw new Error("no notice that the project CRS transforms heights");
+            """ + GNSS_RESET,
+        ),
+        (
+            "read heights in international feet, and label each foot",
+            GNSS_SETUP + """
+            positioning.sourcePosition = { "x": -121.1, "y": 38.7, "z": 12.0 };
+            positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 };
+            surveyState.units = "ift";
+            expectNear(currentPosition().point.z, 12.0 / 0.3048, "elevation in international feet");
+            if (surveyState.distanceUnit !== "ft")
+                throw new Error("international feet labelled " + surveyState.distanceUnit);
+            surveyState.units = "ft";
+            if (surveyState.distanceUnit !== "US ft")
+                throw new Error("US survey feet labelled " + surveyState.distanceUnit);
+            if (surveyState.pointsAsCsv().split("\\n")[0].indexOf("units") < 0)
+                throw new Error("the CSV export does not say its units");
+            """ + GNSS_RESET,
+        ),
+        (
+            "use QField's antenna height when it is on, and take nothing more off",
+            GNSS_SETUP + """
+            positioningSettings.antennaHeightActivated = true;
+            positioningSettings.antennaHeight = 2;
+            positioning.antennaHeight = 2;
+            // QField's receiver has already taken the 2 m off.
+            positioning.sourcePosition = { "x": -121.1, "y": 38.7, "z": 10.0 };
+            positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 10.0 };
+            surveyState.antennaHeight = 5;
+            const fix = currentPosition();
+            expectNear(fix.point.z, 10.0 * 3937 / 1200, "elevation");
+            if (fix.rodHeightSource !== "qfield")
+                throw new Error("rod height source " + fix.rodHeightSource);
+            expectNear(fix.rodHeight, 2 * 3937 / 1200, "rod height");
+            if (!settingsDialog.rodField.readOnly)
+                throw new Error("QField's antenna height is editable in the plugin");
+            if (settingsDialog.rodField.text !== (2 * 3937 / 1200).toFixed(3))
+                throw new Error("rod height field shows " + settingsDialog.rodField.text);
+            """ + GNSS_RESET,
+        ),
+        (
+            "use the plugin's rod height when QField's is off",
+            GNSS_SETUP + """
+            positioning.sourcePosition = { "x": -121.1, "y": 38.7, "z": 12.0 };
+            positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 };
+            surveyState.antennaHeight = 2;
+            const fix = currentPosition();
+            expectNear(fix.point.z, 37.37, "elevation");
+            if (fix.rodHeightSource !== "plugin")
+                throw new Error("rod height source " + fix.rodHeightSource);
+            if (settingsDialog.rodField.readOnly)
+                throw new Error("the plugin's rod height is read-only");
+            """ + GNSS_RESET,
+        ),
+        (
+            "follow QField's antenna height when it is switched mid-session",
+            GNSS_SETUP + """
+            positioning.sourcePosition = { "x": -121.1, "y": 38.7, "z": 12.0 };
+            positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 };
+            surveyState.antennaHeight = 2;
+            if (liveReadout.position.rodHeightSource !== "plugin")
+                throw new Error("readout starts on " + liveReadout.position.rodHeightSource);
+            positioningSettings.antennaHeightActivated = true;
+            positioningSettings.antennaHeight = 1.5;
+            positioning.antennaHeight = 1.5;
+            if (liveReadout.position.rodHeightSource !== "qfield")
+                throw new Error("readout did not follow QField's antenna height");
+            expectNear(liveReadout.position.rodHeight, 1.5 * 3937 / 1200, "readout rod height");
+            if (settingsDialog.rodField.text !== (1.5 * 3937 / 1200).toFixed(3))
+                throw new Error("rod height field shows " + settingsDialog.rodField.text);
+            positioning.antennaHeight = 1.8;
+            expectNear(liveReadout.position.rodHeight, 1.8 * 3937 / 1200, "changed rod height");
+            """ + GNSS_RESET,
+        ),
+        (
+            "record which rod height a stored shot used",
+            GNSS_SETUP + """
+            positioning.sourcePosition = { "x": -121.1, "y": 38.7, "z": 12.0 };
+            positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 };
+            surveyState.antennaHeight = 2;
+            pointsDialog.storeGnssPosition();
+            let shot = surveyState.points[surveyState.points.length - 1];
+            if (shot.rodHeightSource !== "plugin" || shot.rodHeight !== 2)
+                throw new Error("plugin shot recorded " + JSON.stringify(shot));
+            positioningSettings.antennaHeightActivated = true;
+            positioning.antennaHeight = 2;
+            pointsDialog.storeGnssPosition();
+            shot = surveyState.points[surveyState.points.length - 1];
+            if (shot.rodHeightSource !== "qfield")
+                throw new Error("QField shot recorded " + JSON.stringify(shot));
+            const csv = surveyState.pointsAsCsv().trim().split("\\n");
+            if (csv[0].indexOf("rod_height_source") < 0 || !csv[csv.length - 1].endsWith(",qfield"))
+                throw new Error("the CSV does not carry the rod height source: " + csv[csv.length - 1]);
+            surveyState.points = surveyState.points.slice(0, -2);
+            """ + GNSS_RESET,
+        ),
+        (
+            "suggest the foot from the CRS only when the project saved none",
+            """
+            ExpressionContextUtils.setProjectVariable(qgisProject, "cogo_surveyor_state", "");
+            qgisProject.crs = { "mapUnits": Qgis.DistanceUnit.FeetUSSurvey };
+            iface.loadProjectEnded();
+            if (surveyState.units !== "ft")
+                throw new Error("US survey foot CRS suggested " + surveyState.units);
+            qgisProject.crs = { "mapUnits": Qgis.DistanceUnit.Feet };
+            iface.loadProjectEnded();
+            if (surveyState.units !== "ift")
+                throw new Error("international foot CRS suggested " + surveyState.units);
+            qgisProject.crs = { "mapUnits": Qgis.DistanceUnit.Meters };
+            iface.loadProjectEnded();
+            if (surveyState.units !== "m")
+                throw new Error("metre CRS suggested " + surveyState.units);
+            // A saved choice is never overridden.
+            ExpressionContextUtils.setProjectVariable(qgisProject, "cogo_surveyor_state", JSON.stringify({ "version": 1, "units": "ft" }));
+            iface.loadProjectEnded();
+            if (surveyState.units !== "ft")
+                throw new Error("saved US feet overridden to " + surveyState.units);
+            ExpressionContextUtils.setProjectVariable(qgisProject, "cogo_surveyor_state", "");
+            qgisProject.crs = null;
+            iface.loadProjectEnded();
+            if (surveyState.units !== "ft")
+                throw new Error("no CRS gave " + surveyState.units);
             """,
         ),
         ("open the alignment dialog", "alignmentDialog.open();"),

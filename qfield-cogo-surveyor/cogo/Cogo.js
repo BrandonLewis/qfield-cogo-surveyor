@@ -28,10 +28,100 @@ function pt(x, y, z) {
   };
 }
 
+// --- Survey units and GNSS heights -----------------------------------------
+//
+// The units setting is one of:
+//   "m"    metres
+//   "ft"   US survey feet (1200/3937 m). The original "ft", so a project that
+//          saved "ft" before the international foot was offered keeps its
+//          meaning.
+//   "ift"  international feet (0.3048 m)
+
+function metresPerUnit(units) {
+  if (units === "m")
+    return 1.0;
+  if (units === "ft")
+    return 1200.0 / 3937.0;
+  if (units === "ift")
+    return 0.3048;
+  return NaN;
+}
+
 // QField reports GNSS heights and accuracies in metres whatever the project CRS.
-// Feet are US survey feet, matching state plane coordinates.
 function fromMetres(value, units) {
-  return units === "ft" ? value * 3937.0 / 1200.0 : value;
+  return value / metresPerUnit(units);
+}
+
+function isFeet(units) {
+  return units === "ft" || units === "ift";
+}
+
+// Every readout says which foot it is in.
+function unitLabel(units) {
+  if (units === "ft")
+    return "US ft";
+  if (units === "ift")
+    return "ft";
+  return "m";
+}
+
+// A saved setting, read back. Anything unrecognised falls back to the original
+// default, US survey feet.
+function normaliseUnits(saved) {
+  return (saved === "m" || saved === "ft" || saved === "ift") ? saved : "ft";
+}
+
+// The units a project CRS suggests, given its mapUnits and the Qgis.DistanceUnit
+// enum. QGIS before 3.40 has no FeetUSSurvey and reports both feet as Feet, so
+// without it the CRS's answer is not trusted at all: null means no suggestion.
+function suggestUnits(mapUnits, distanceUnit) {
+  if (!distanceUnit || distanceUnit.FeetUSSurvey === undefined)
+    return null;
+  if (mapUnits === distanceUnit.Meters)
+    return "m";
+  if (mapUnits === distanceUnit.FeetUSSurvey)
+    return "ft";
+  if (mapUnits === distanceUnit.Feet)
+    return "ift";
+  return null;
+}
+
+// QField's own antenna height. `settings` is QField's positioningSettings
+// (antennaHeightActivated, antennaHeight in metres) and may be missing;
+// `appliedMetres` is positioning.antennaHeight, what QField's receiver actually
+// takes off, which is 0 when the setting is off.
+function qfieldAntenna(settings, appliedMetres) {
+  var applied = (typeof appliedMetres === "number" && isFinite(appliedMetres)) ? appliedMetres : 0;
+  if (settings && settings.antennaHeightActivated !== undefined)
+    return { activated: !!settings.antennaHeightActivated, heightMetres: settings.antennaHeightActivated ? applied : 0 };
+  return { activated: applied !== 0, heightMetres: applied };
+}
+
+// The one rod height for a reading. When QField's antenna height is on, QField
+// has already taken it off in the receiver, so it is reported in survey units
+// and nothing more comes off; otherwise the plugin's own rod height, entered in
+// survey units, comes off after conversion. Either way exactly once.
+function rodHeight(qfield, pluginHeight, units) {
+  if (qfield && qfield.activated)
+    return { source: "qfield", height: fromMetres(qfield.heightMetres, units), subtract: 0 };
+  var h = isFinite(pluginHeight) ? pluginHeight : 0;
+  return { source: "plugin", height: h, subtract: h };
+}
+
+// Ground elevation in survey units from a receiver height in metres.
+function groundElevation(heightMetres, units, rod) {
+  if (heightMetres === null || heightMetres === undefined || !isFinite(heightMetres))
+    return null;
+  return fromMetres(heightMetres, units) - (rod ? rod.subtract : 0);
+}
+
+// True when QField's projected height differs from the plain metres the plugin
+// uses: the project CRS has a vertical part that transformed it (a unit or a
+// datum). The plugin does not follow it, and says so.
+function projectHeightMismatch(projectedZ, metresZ) {
+  if (!isFinite(projectedZ) || !isFinite(metresZ))
+    return false;
+  return Math.abs(projectedZ - metresZ) > 0.001;
 }
 
 function isPoint(p) {
