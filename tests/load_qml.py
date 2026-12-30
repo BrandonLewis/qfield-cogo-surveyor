@@ -156,6 +156,25 @@ def _exercises() -> list[tuple[str, str]]:
             ];
             """,
         ),
+        (
+            "read a GNSS position in survey feet with the geoid grid applied",
+            """
+            positioning.positionInformation = {
+                "latitudeValid": true, "longitudeValid": true,
+                "elevation": -20.0, "elevationValid": true,
+                "hacc": 0.012, "haccValid": true, "vacc": 0.024, "vaccValid": true
+            };
+            positioning.projectedPosition = { "x": 1500, "y": 5000, "z": 12.0 };
+            positioning.active = true;
+            surveyState.units = "ft";
+            surveyState.antennaHeight = 0;
+            const fix = currentPosition();
+            if (Math.abs(fix.point.z - 39.37) > 1e-6)
+                throw new Error("elevation " + fix.point.z + ", expected 39.37 ft");
+            if (Math.abs(fix.accuracy - 0.03937) > 1e-6 || Math.abs(fix.verticalAccuracy - 0.07874) > 1e-6)
+                throw new Error("accuracy is not in survey feet");
+            """,
+        ),
         ("open the alignment dialog", "alignmentDialog.open();"),
         ("open the cut and fill dialog", "cutFillDialog.open();"),
         (
