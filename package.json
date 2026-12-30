@@ -1,6 +1,6 @@
 {
   "name": "qfield-cogo-surveyor",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Heavy-civil COGO for QField: inverse, traverse, curve layout, alignment station/offset and cut/fill.",
   "private": true,
   "license": "GPL-2.0-or-later",
